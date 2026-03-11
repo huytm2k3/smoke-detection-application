@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import ImageUpload from '../components/ImageUpload';
 import ResultDisplay from '../components/ResultDisplay';
+import VideoPlayer from '../components/VideoPlayer';
 import { uploadImage } from '../services/api';
 import './DetectionPage.css';
 
@@ -12,6 +13,8 @@ function DetectionPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [rtspUrl, setRtspUrl] = useState('');
+  const [videoFile, setVideoFile] = useState(null);
+  const videoInputRef = useRef(null);
 
   const handleFileSelect = async (file) => {
     setSelectedFile(file);
@@ -47,18 +50,25 @@ function DetectionPage() {
     setError(null);
   };
 
+  const handleVideoSelect = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setVideoFile(file);
+      setError(null);
+    }
+  };
+
+  const handleVideoReset = () => {
+    setVideoFile(null);
+    if (videoInputRef.current) {
+      videoInputRef.current.value = '';
+    }
+  };
+
   const handleRtspSubmit = (e) => {
     e.preventDefault();
     // RTSP detection would require backend support
     alert('RTSP detection feature coming soon!');
-  };
-
-  const handleVideoUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      // Video detection would require backend support
-      alert('Video detection feature coming soon!');
-    }
   };
 
   return (
@@ -116,17 +126,39 @@ function DetectionPage() {
 
         {activeTab === 'video' && (
           <div className="video-tab">
-            <div className="placeholder-content">
-              <div className="placeholder-icon">🎬</div>
-              <h3>Video Detection</h3>
-              <p>Upload a video file to detect smoke and fire in real-time</p>
-              <input
-                type="file"
-                accept="video/*"
-                onChange={handleVideoUpload}
-                className="video-input"
-              />
-            </div>
+            {!videoFile ? (
+              <div className="video-upload-container">
+                <div className="placeholder-content">
+                  <div className="placeholder-icon">🎬</div>
+                  <h3>Video Detection</h3>
+                  <p>Upload a video file to detect smoke and fire in real-time</p>
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept="video/*"
+                    onChange={handleVideoSelect}
+                    className="video-input"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="video-player-container">
+                <VideoPlayer
+                  videoFile={videoFile}
+                  onComplete={() => console.log('Video processing complete')}
+                  onError={(error) => setError(error.message)}
+                />
+                <button className="upload-new-video-btn" onClick={handleVideoReset}>
+                  Upload New Video
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <div className="error-message">
+                <span>⚠️</span> {error}
+              </div>
+            )}
           </div>
         )}
 

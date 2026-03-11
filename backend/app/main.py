@@ -1,11 +1,13 @@
 import os
 import uuid
 import base64
+import tempfile
 from pathlib import Path
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+import json
 
 from .detector import get_detector
 from .schemas import DetectionResponse, Detection
@@ -86,6 +88,98 @@ async def detect_image(file: UploadFile = File(...)):
             detections=detections,
             image_url=f"/results/{result_filename}"
         )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/detect/video")
+async def detect_video(file: UploadFile = File(...)):
+    """
+    Detect smoke and fire in an uploaded video.
+
+    Args:
+        file: Video file (MP4, AVI, etc.)
+
+    Returns:
+        Streaming response with frame-by-frame detections
+    """
+    try:
+        # Validate file type
+        allowed_types = ["video/mp4", "video/avi", "video/x-msvideo", "video/quicktime"]
+        if file.content_type not in allowed_types:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid file type: {file.content_type}. Supported: MP4, AVI, MOV"
+            )
+
+        # Save uploaded video to temp file
+        contents = await file.read()
+        suffix = os.path.splitext(file.filename)[1] or ".mp4"
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(contents)
+            tmp_path = tmp.name
+
+        try:
+            # Get detector instance
+            detector = get_detector()
+
+            # Get video info first
+            video_info = detector.get_video_info(tmp_path)
+
+            # Process video frames
+            def generate_frames():
+                for frame_data in detector.detect_video(tmp_path, skip_frames=5):
+                    # Convert to SSE format
+                    yield f"data: {json.dumps(frame_data)}\n\n"
+
+            # Return streaming response
+            return StreamingResponse(
+                generate_frames(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                }
+            )
+        finally:
+            # Clean up temp file
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/detect/frame")
+async def detect_frame(request: dict):
+    """
+    Detect smoke and fire in a base64 encoded frame.
+
+    Args:
+        request: JSON with base64 encoded image
+
+    Returns:
+        JSON with detections
+    """
+    try:
+        if "image" not in request:
+            raise HTTPException(status_code=400, detail="Missing 'image' field")
+
+        # Decode base64 image
+        image_data = base64.b64decode(request["image"])
+
+        # Get detector instance
+        detector = get_detector()
+
+        # Perform detection
+        result = detector.detect_image(image_data)
+
+        return {
+            "success": True,
+            "detections": result["detections"]
+        }
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

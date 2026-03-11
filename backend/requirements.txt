@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+ultralytics
+python-multipart
+pillow
+python-dotenv
+numpy
+torch
+opencv-python
